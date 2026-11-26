@@ -161,7 +161,7 @@ class PatternCube : public AuroraDrawable {
 
 #if FASTLED_VERSION >= 3001000
       if (MATRIX_WIDTH > 32)  {
-        blur2d(effects.leds, mmin(MATRIX_WIDTH, 255), mmin(MATRIX_HEIGHT, 255), 255);
+        matrix_blur2d(effects.leds, mmin(MATRIX_WIDTH, 255), mmin(MATRIX_HEIGHT, 255), 255);
       } else {
 	// larger numbers = more tails behind
         fadeToBlackBy( matrixleds, mmin(NUMMATRIX,65535), 40);

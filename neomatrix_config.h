@@ -1429,6 +1429,27 @@ uint16_t XY16( uint16_t x, uint16_t y) {
     return matrix->XY(x,y);
 }
 
+#if FASTLED_VERSION >= 3009000
+static uint16_t fl_matrix_xy(uint16_t x, uint16_t y, uint16_t width, uint16_t height) {
+    (void)width;
+    (void)height;
+    return matrix->XY(x, y);
+}
+#endif
+
+// Portable blur2d wrapper: passes explicit XYMap on FastLED 3.9+ (avoids weak-XY assert)
+static inline void matrix_blur2d(CRGB *leds, uint8_t width, uint8_t height, fract8 blur_amount) {
+    if (!leds) return;
+#if FASTLED_VERSION >= 3009000
+    fl::XYMap xymap = fl::XYMap::constructWithUserFunction(width, height, fl_matrix_xy);
+    blur2d(leds, width, height, blur_amount, xymap);
+#elif FASTLED_VERSION >= 3001000
+    blur2d(leds, width, height, blur_amount);
+#else
+    (void)width; (void)height; (void)blur_amount;
+#endif
+}
+
 int wrapX(int x) {
     if (x < 0 ) return 0;
     if (x >= MATRIX_WIDTH) return (MATRIX_WIDTH-1);
