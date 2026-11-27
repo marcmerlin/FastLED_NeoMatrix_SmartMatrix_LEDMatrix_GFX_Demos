@@ -248,6 +248,10 @@ uint32_t tft_spi_speed;
        #pragma message "M192BY160 read from /root/NM/gfxdisplay"
        const uint16_t MATRIX_TILE_WIDTH = 192;
        const uint16_t MATRIX_TILE_HEIGHT= 160;
+   #elif GFXDISPLAY_M128BY128
+       #pragma message "M128BY128ABC read from /root/NM/gfxdisplay"
+       const uint16_t MATRIX_TILE_WIDTH = 128;
+       const uint16_t MATRIX_TILE_HEIGHT= 128;
    #elif GFXDISPLAY_M128BY128ABC
        #pragma message "M128BY128ABC read from /root/NM/gfxdisplay"
        const uint16_t MATRIX_TILE_WIDTH = 128;
@@ -1921,6 +1925,23 @@ void matrix_setup(bool initserial=true, int reservemem = 40000) {
             //defaults.led_rgb_sequence = "RBG";
             defaults.pixel_mapper_config = "U-mapper;Rotate:90";
             ropt.gpio_slowdown = 2;
+        #elif GFXDISPLAY_M128BY128
+            defaults.rows = 64;
+            defaults.cols = 128;
+            defaults.chain_length = 1;
+            defaults.parallel = 2;
+            defaults.pwm_lsb_nanoseconds = 50;
+            defaults.pwm_bits = 6;
+	    // Time dithering of lower bits
+	    // 2 changes speed from 400Hz (from 160Hz)
+	    // or 520Hz with lsb_ns at 50 not 100
+	    // but things are 1/3rd as bright so
+	    // we go back to 0 for 333Hz with 50ns
+            defaults.pwm_dither_bits = 1;
+            defaults.led_rgb_sequence = "RBG";
+            defaults.panel_type = "FM6126A";
+	    defaults.row_address_type = 0;
+            ropt.gpio_slowdown = 3;
         #elif GFXDISPLAY_M128BY128ABC
             defaults.rows = 64;
             defaults.cols = 128;
