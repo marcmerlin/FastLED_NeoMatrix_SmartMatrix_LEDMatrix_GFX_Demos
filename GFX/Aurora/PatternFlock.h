@@ -52,7 +52,11 @@ class PatternFlock : public AuroraDrawable {
 
     void start() {
       for (int i = 0; i < boidCount; i++) {
-        boids[i] = Boid(MATRIX_CENTRE_X, MATRIX_CENTRE_Y);
+        if (MATRIX_WIDTH > 64) {
+          boids[i] = Boid(random(MATRIX_WIDTH), random(MATRIX_HEIGHT));
+        } else {
+          boids[i] = Boid(MATRIX_CENTRE_X, MATRIX_CENTRE_Y);
+        }
         boids[i].maxspeed = 0.380;
         boids[i].maxforce = 0.015;
       }

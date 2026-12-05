@@ -37,8 +37,6 @@ private:
 
     byte rotation = 0;
 
-    uint8_t scale = max(256 / MATRIX_WIDTH, 1);
-
     uint16_t maxX = MATRIX_WIDTH - 1;
     uint16_t maxY = MATRIX_HEIGHT - 1;
 
@@ -64,7 +62,7 @@ public:
         switch (rotation) {
             case 0:
                 for (int x = 0; x < MATRIX_WIDTH; x++) {
-                    n = quadwave8(x * 2 + theta) / scale;
+                    n = ((uint32_t)quadwave8(x * 2 + theta) * maxY) / 255;
                     //backgroundLayer.drawPixel(x, n, effects.ColorFromCurrentPalette(x + hue));
                     CRGB color = effects.ColorFromCurrentPalette(x + hue);
                     matrix->drawPixel(x, n, color);
@@ -76,7 +74,7 @@ public:
 
             case 1:
                 for (int y = 0; y < MATRIX_HEIGHT; y++) {
-                    n = quadwave8(y * 2 + theta) / scale;
+                    n = ((uint32_t)quadwave8(y * 2 + theta) * maxX) / 255;
                     // backgroundLayer.drawPixel(n, y, effects.ColorFromCurrentPalette(y + hue));
                     CRGB color = effects.ColorFromCurrentPalette(y + hue);
                     matrix->drawPixel(n, y, color);
@@ -88,7 +86,7 @@ public:
 
             case 2:
                 for (int x = 0; x < MATRIX_WIDTH; x++) {
-                    n = quadwave8(x * 2 - theta) / scale;
+                    n = ((uint32_t)quadwave8(x * 2 - theta) * maxY) / 255;
                     // backgroundLayer.drawPixel(x, n, effects.ColorFromCurrentPalette(x + hue));
                     CRGB color = effects.ColorFromCurrentPalette(x + hue);
                     matrix->drawPixel(x, n, color);
@@ -100,7 +98,7 @@ public:
 
             case 3:
                 for (int y = 0; y < MATRIX_HEIGHT; y++) {
-                    n = quadwave8(y * 2 - theta) / scale;
+                    n = ((uint32_t)quadwave8(y * 2 - theta) * maxX) / 255;
                     // backgroundLayer.drawPixel(n, y, effects.ColorFromCurrentPalette(y + hue));
                     CRGB color = effects.ColorFromCurrentPalette(y + hue);
                     matrix->drawPixel(n, y, color);

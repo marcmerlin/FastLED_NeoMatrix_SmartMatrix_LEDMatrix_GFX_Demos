@@ -48,7 +48,10 @@ class PatternPendulumWave : public AuroraDrawable {
       for (int x = 0; x < MATRIX_WIDTH; x++)
       {
         //uint8_t y = beatsin8(x + MATRIX_WIDTH, 0, MATRIX_HEIGHT);
-        uint8_t y = beatsin16(x + 1, 0, MATRIX_HEIGHT);
+        uint16_t bpm88 = (MATRIX_WIDTH <= 255)
+            ? ((uint16_t)(x + 1) << 8)
+            : (uint16_t)(15 * 256 + x * 64); // Q8.8: 15.0 BPM + 0.25 BPM/col, avoids <256/Q8.8 wrap
+        uint16_t y = beatsin16(bpm88, 0, MATRIX_HEIGHT - 1);
 
         //backgroundLayer.drawPixel(x, y, effects.ColorFromCurrentPalette(x * 7));
 	CRGB color = effects.ColorFromCurrentPalette(x * 7);

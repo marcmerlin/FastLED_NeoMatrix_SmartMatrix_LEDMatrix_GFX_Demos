@@ -39,19 +39,34 @@ class PatternIncrementalDrift2 : public AuroraDrawable {
       {
         CRGB color;
 
-        uint8_t x = 0;
-        uint8_t y = 0;
+        uint16_t x = 0;
+        uint16_t y = 0;
 
-        if (i < MATRIX_CENTER_X) {
-          x = beatcos8((i + 1) * 2, i, MATRIX_WIDTH - i);
-          y = beatsin8((i + 1) * 2, i, MATRIX_HEIGHT - i);
-          color = effects.ColorFromCurrentPalette(i * 14);
-        }
-        else
-        {
-          x = beatsin8((MATRIX_WIDTH  - i) * 2, MATRIX_WIDTH - i, i + 1);
-          y = beatcos8((MATRIX_HEIGHT - i) * 2, MATRIX_HEIGHT - i, i + 1);
-          color = effects.ColorFromCurrentPalette((31 - i) * 14);
+        if (MATRIX_WIDTH > 255) {
+          uint16_t k = (i < MATRIX_CENTER_X) ? i : (MATRIX_WIDTH - 1 - i);
+          uint16_t bpm88 = (uint16_t)(256 + k * 96); // Q8.8: 1.0 BPM at edges -> 66.25 BPM at center
+          uint16_t ky = ((uint32_t)k * (MATRIX_HEIGHT / 2)) / MATRIX_CENTER_X;
+          if (i < MATRIX_CENTER_X) {
+            x = beatsin16(bpm88, k, MATRIX_WIDTH - 1 - k, 0, 16384);
+            y = beatsin16(bpm88, ky, MATRIX_HEIGHT - 1 - ky, 0, 0);
+            color = effects.ColorFromCurrentPalette(i * 14);
+          } else {
+            x = beatsin16(bpm88, k, MATRIX_WIDTH - 1 - k, 0, 0);
+            y = beatsin16(bpm88, ky, MATRIX_HEIGHT - 1 - ky, 0, 16384);
+            color = effects.ColorFromCurrentPalette((31 - i) * 14);
+          }
+        } else {
+          if (i < MATRIX_CENTER_X) {
+            x = beatcos8((i + 1) * 2, i, MATRIX_WIDTH - i);
+            y = beatsin8((i + 1) * 2, i, MATRIX_HEIGHT - i);
+            color = effects.ColorFromCurrentPalette(i * 14);
+          }
+          else
+          {
+            x = beatsin8((MATRIX_WIDTH  - i) * 2, MATRIX_WIDTH - i, i + 1);
+            y = beatcos8((MATRIX_HEIGHT - i) * 2, MATRIX_HEIGHT - i, i + 1);
+            color = effects.ColorFromCurrentPalette((31 - i) * 14);
+          }
         }
         //backgroundLayer.drawPixel(x, y, color);
         matrix->drawPixel(x, y, color);
