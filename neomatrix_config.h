@@ -1,6 +1,7 @@
 #ifndef neomatrix_config_h
 #define neomatrix_config_h
 
+
 /* 
 Yes, this file is a bit complicated looking, that's because it supports lots
 of different hardware backends (listed below). A single define will let you
@@ -117,19 +118,11 @@ uint32_t tft_spi_speed;
 // The ESP32 FastLED defines below must be defined before FastLED.h is loaded
 // They are not relevant if you don't actually use FastLED pixel output but cause
 // no harm if we only include FastLED for its CRGB struct.
-#ifdef ESP32
-    // Allow infrared for old FastLED versions
-    #define FASTLED_ALLOW_INTERRUPTS 1
-    // Newer Samguyver ESP32 FastLED has a new I2S implementation that can be
-    // better (or worse) than then default RMT which only supports 8 channels.
-    // I'm getting brightness issues on LED strips with I2S when outputting to a matrix too
-    //#define FASTLED_ESP32_I2S
-
-    // https://github.com/FastLED/FastLED/blob/master/src/platforms/esp/32/clockless_rmt_esp32.h
-    // Trying random options to see if they help with my dual output setup on ESP32
-    #define FASTLED_RMT_MAX_CHANNELS 4
-    #define FASTLED_ESP32_FLASH_LOCK 1
-    //#pragma message "Please use https://github.com/samguyer/FastLED.git if stock FastLED is unstable with ESP32"
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    //#define FASTLED_USES_ESP32S3_I2S
+#elif defined(ESP32)
+    // Enables the 16-way DMA parallel driver (LCD_CAM/I80 on ESP32-S3) instead of RMT5
+    #define FASTLED_ESP32_I2S
 #endif
 #include <FastLED.h>
 
@@ -527,6 +520,37 @@ uint32_t tft_spi_speed;
     FastLED_NeoMatrix *matrix = new FastLED_NeoMatrix(matrixleds, MATRIX_TILE_WIDTH, MATRIX_TILE_HEIGHT,
         NEO_MATRIX_BOTTOM + NEO_MATRIX_LEFT +
         NEO_MATRIX_COLUMNS + NEO_MATRIX_ZIGZAG );
+
+#elif defined(GFXDISPLAY_M350BY12) && !defined(ARDUINOONPC)
+    #include <FastLED_NeoMatrix.h>
+    #define FASTLED_NEOMATRIX
+
+    #define NUM_STRIPS 12
+    #define NUM_LEDS_PER_STRIP 350
+
+    uint8_t matrix_brightness = 64;
+    //
+    // Used by LEDMatrix
+    const uint16_t MATRIX_TILE_HEIGHT= NUM_STRIPS;
+    const uint16_t MATRIX_TILE_WIDTH = NUM_LEDS_PER_STRIP;
+    const uint8_t MATRIX_TILE_H     = 1;  // number of matrices arranged horizontally
+    const uint8_t MATRIX_TILE_V     = 1;  // number of matrices arranged vertically
+
+
+    CRGB *matrixleds;
+    #ifdef LEDMATRIX
+    // cLEDMatrix defines
+    cLEDMatrix<-MATRIX_TILE_WIDTH, -MATRIX_TILE_HEIGHT, HORIZONTAL_MATRIX> ledmatrix(false);
+    #endif
+    //
+    // Note that matrixleds can be a global static array, in which case the definition
+    // below works, but global static arrays cannot get as much RAM on ESP32 as malloc'ed
+    // RAM at runtime in setup, so it's now preferable to pass a NULL value here, which will
+    // make the code crash if you use matrix without calling matrix->newLedsPtr(matrixleds)
+    // after it's gotten a proper malloc'ed value (this replaces the pointer inside Framebuffer_GFX)
+    FastLED_NeoMatrix *matrix = new FastLED_NeoMatrix(matrixleds, MATRIX_TILE_WIDTH, MATRIX_TILE_HEIGHT,
+        NEO_MATRIX_TOP + NEO_MATRIX_RIGHT + NEO_MATRIX_ROWS + NEO_MATRIX_PROGRESSIVE  );
+    #pragma message "M350BY12 set"
 
 //----------------------------------------------------------------------------
 #elif defined(FRAMEBUFFER)
@@ -1487,7 +1511,9 @@ void *mallocordie(const char *varname, uint32_t req, bool psram=true) {
     if (psram) {
         mem = ps_malloc(req);
     } else {
-        mem = calloc(1, req);
+        // ESP-IDF routes plain malloc/calloc > CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (4096)
+        // into PSRAM when PSRAM is enabled; request internal 8-bit RAM explicitly.
+        mem = heap_caps_calloc(1, req, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     }
 #else
     mem = calloc(1, req);
@@ -1602,7 +1628,10 @@ void matrix_setup(bool initserial=true, int reservemem = 40000) {
         // ESP32 has more memory available for allocation in setup than in global
         // (if this were a global array), so we use malloc here.
         // https://forum.arduino.cc/index.php?topic=647833
-        matrixleds = (CRGB *) mallocordie("matrixleds", sizeof(CRGB) * NUMMATRIX, 1);
+        // I would expect faster speeds from non PSRAM but there is a a 32KB L1 cache in front
+        // of PSRAM and tests showed that moving this to regular RAM was no faster, partially 
+        // because FastLED itself uses PSRAM for the output
+        matrixleds = (CRGB *) mallocordie("@matrixleds", sizeof(CRGB) * NUMMATRIX, false);
         // and then fix the until now NULL pointer in the object.
         matrix->newLedsPtr(matrixleds);
         show_free_mem("After matrixleds malloc");
@@ -1677,6 +1706,70 @@ void matrix_setup(bool initserial=true, int reservemem = 40000) {
             Serial.print("Neomatrix 16 pin via RMT/I2S 16 way parallel output, total LEDs: ");
             Serial.println(NUMMATRIX);
         #endif // ESP32
+        matrix_gamma = 2.4; // higher number is darker, needed for Neomatrix more than SmartMatrix
+
+    //============================================================================================
+    #elif defined(GFXDISPLAY_M350BY12) && !defined(ARDUINOONPC)
+        // Adafruit Matrixportal HUB75 pinout
+        // P01 1	R1	42	Upper half Red
+        // P02 2	G1	41	Upper half Green
+        // P03 3	B1	40	Upper half Blue
+        //     4	GND	—	Ground
+        // P04 5	R2	38	Lower half Red
+        // P05 6	G2	39	Lower half Green
+        // P06 7	B2	37	Lower half Blue
+        //     8	E	21	Default Adafruit 64x64 jumper shorts E to Pin 8
+        // P07 9	A	45	Row address bit 0
+        // P08 10	B	36	Row address bit 1
+        // P09 11	C	48	Row address bit 2
+        //     12	D	35	Row address bit 3
+        // P10 13	CLK	2	Shift clock  => glitching, moved to 41 (2) 2
+        // P11 14	LAT	47	Data latch / strobe
+        // P12 15	OE	14	Output enable (active low)
+        //     16	GND
+        #if defined(CONFIG_IDF_TARGET_ESP32S3) && (FASTLED_VERSION >= 3010010)
+            // Use RMT (~17 fps, glitch-free): simultaneous 12-pin switching on FLEX_IO
+            // causes 74AHCT245 SSN / HUB75 crosstalk without 100-220 ohm series resistors.
+            //#define M350_FASTLED_BUS , fl::Bus::FLEX_IO // this gave 64fps but with crosstalk
+            #define M350_FASTLED_BUS , fl::Bus::RMT
+        #else
+            #define M350_FASTLED_BUS
+        #endif
+
+        // Actively hold unused HUB75 pins (CLK=2, OE=14) and initially idle strip pins
+        // LOW so 74AHCT245 inputs never float and idle ribbon wires act as 0V shields.
+        for (int p : {2, 14, 42, 41, 40, 38, 39, 37, 45, 36, 48, 21, 47, 35}) {
+            digitalWrite(p, LOW);
+            pinMode(p, OUTPUT);
+            #if defined(CONFIG_IDF_TARGET_ESP32S3)
+            gpio_set_drive_capability((gpio_num_t)p, GPIO_DRIVE_CAP_0);
+            #endif
+        }
+
+        FastLED.addLeds<WS2812B,42, RGB M350_FASTLED_BUS>(matrixleds, 0*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B,41, RGB M350_FASTLED_BUS>(matrixleds, 1*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B,40, RGB M350_FASTLED_BUS>(matrixleds, 2*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+
+        FastLED.addLeds<WS2812B,38, RGB M350_FASTLED_BUS>(matrixleds, 3*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B,39, RGB M350_FASTLED_BUS>(matrixleds, 4*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B,37, RGB M350_FASTLED_BUS>(matrixleds, 5*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+
+        FastLED.addLeds<WS2812B,45, RGB M350_FASTLED_BUS>(matrixleds, 6*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B,36, RGB M350_FASTLED_BUS>(matrixleds, 7*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B,48, RGB M350_FASTLED_BUS>(matrixleds, 8*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+
+        //FastLED.addLeds<WS2812B, 2, GRB M350_FASTLED_BUS>(matrixleds, 9*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        // P10 was glitchy pin 13 (GPIO 2) -> pin 8 (GPIO 21)
+        FastLED.addLeds<WS2812B,21, RGB M350_FASTLED_BUS>(matrixleds, 9*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B,47, RGB M350_FASTLED_BUS>(matrixleds,10*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        //FastLED.addLeds<WS2812B,14, GRB M350_FASTLED_BUS>(matrixleds,11*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        // P12 was glitchy pin 15 (GPIO 14 -> pin 12 (GPIO 35)
+        FastLED.addLeds<WS2812B,35, RGB M350_FASTLED_BUS>(matrixleds, 11*NUM_LEDS_PER_STRIP, NUM_LEDS_PER_STRIP);
+        FastLED.addLeds<WS2812B, 4, GRB M350_FASTLED_BUS>(matrixleds, 0*NUM_LEDS_PER_STRIP, 1);  // mirror strip 1 pixel 0 to onboard NeoPixel
+        #undef M350_FASTLED_BUS
+
+        Serial.print("Neomatrix 12 pin parallel output, total LEDs: ");
+        Serial.println(NUMMATRIX);
         matrix_gamma = 2.4; // higher number is darker, needed for Neomatrix more than SmartMatrix
 
     //============================================================================================
@@ -1758,7 +1851,7 @@ void matrix_setup(bool initserial=true, int reservemem = 40000) {
         Serial.println("Matrix FB Init");
         Serial.flush();
         // it's not a good idea to use global arrays on microcontrollers, so we use malloc here.
-        matrixleds = (CRGB *) mallocordie("matrixleds", sizeof(CRGB) * NUMMATRIX, 1);
+        matrixleds = (CRGB *) mallocordie("@matrixleds protomatter", sizeof(CRGB) * NUMMATRIX, false);
 
         // if you are low on RAM, you can change to false
         // without double buffering the screen flashes a lot as it's clearing parts of the
