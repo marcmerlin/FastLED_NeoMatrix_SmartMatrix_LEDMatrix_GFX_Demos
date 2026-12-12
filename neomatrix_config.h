@@ -528,7 +528,7 @@ uint32_t tft_spi_speed;
     #define NUM_STRIPS 12
     #define NUM_LEDS_PER_STRIP 350
 
-    uint8_t matrix_brightness = 64;
+    uint8_t matrix_brightness = 128;
     //
     // Used by LEDMatrix
     const uint16_t MATRIX_TILE_HEIGHT= NUM_STRIPS;
